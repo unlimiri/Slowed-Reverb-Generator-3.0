@@ -330,7 +330,7 @@ export default function HomePage() {
             <h1 className="text-3xl font-poppins font-black bg-gradient-to-r from-blue-400 to-pink-500 bg-clip-text text-transparent mb-2">
                Slowedfy
             </h1>
-            <p className="text-white/60 text-sm tracking-wide">Audio Effect Generator</p>
+            <p className="text-white/60 text-sm tracking-wide">Create Slowed+Reverb songs</p>
             <div className="w-16 h-[1px] bg-gradient-to-r from-transparent via-white/20 to-transparent mx-auto mt-6" />
           </div>
 
