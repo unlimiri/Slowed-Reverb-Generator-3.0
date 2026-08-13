@@ -278,10 +278,10 @@ export default function HomePage() {
                 className="w-14 h-14 rounded-2xl object-cover border border-white/15"
               />
               <div>
-                <p className="text-xs uppercase tracking-[0.2em] text-blue-200/60">About the experience</p>
                 <h2 id="slowedfy-info-title" className="mt-1 text-2xl font-poppins font-bold bg-gradient-to-r from-blue-300 to-pink-400 bg-clip-text text-transparent">
                   Slowedfy
                 </h2>
+                <p className="mt-1 text-xs uppercase tracking-[0.2em] text-blue-200/60">About the experience</p>
               </div>
             </div>
 
