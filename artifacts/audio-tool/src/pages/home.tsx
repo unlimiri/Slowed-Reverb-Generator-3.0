@@ -1,9 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Upload, Download, Music, Loader2, Menu } from 'lucide-react';
+import { Upload, Download, Music, Loader2, Menu, Play, Pause, AlertCircle } from 'lucide-react';
 import { SiYoutube, SiInstagram, SiFacebook } from 'react-icons/si';
 
 export default function HomePage() {
+  const [audioFile, setAudioFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
+  const [sourceUrl, setSourceUrl] = useState<string | null>(null);
+  const [processedUrl, setProcessedUrl] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState(false);
   const [sliders, setSliders] = useState({
     speed: 0.75,
     reverb: 60,
@@ -17,15 +21,143 @@ export default function HomePage() {
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
   const [done, setDone] = useState(false);
+  const [renderError, setRenderError] = useState<string | null>(null);
   const [ripples, setRipples] = useState<{ id: number, x: number, y: number }[]>([]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      setFileName(e.target.files[0].name);
+      const nextFile = e.target.files[0];
+      if (sourceUrl) URL.revokeObjectURL(sourceUrl);
+      if (processedUrl) URL.revokeObjectURL(processedUrl);
+      setAudioFile(nextFile);
+      setFileName(nextFile.name);
+      setSourceUrl(URL.createObjectURL(nextFile));
+      setProcessedUrl(null);
       setDone(false);
       setProgress(0);
+      setRenderError(null);
+      setPreviewing(false);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (sourceUrl) URL.revokeObjectURL(sourceUrl);
+    };
+  }, [sourceUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (processedUrl) URL.revokeObjectURL(processedUrl);
+    };
+  }, [processedUrl]);
+
+  const togglePreview = async () => {
+    if (!audioRef.current) return;
+    if (audioRef.current.paused) {
+      await audioRef.current.play();
+      setPreviewing(true);
+    } else {
+      audioRef.current.pause();
+      setPreviewing(false);
+    }
+  };
+
+  const audioBufferToWav = (buffer: AudioBuffer) => {
+    const channelCount = buffer.numberOfChannels;
+    const frameCount = buffer.length;
+    const bytesPerSample = 2;
+    const blockAlign = channelCount * bytesPerSample;
+    const arrayBuffer = new ArrayBuffer(44 + frameCount * blockAlign);
+    const view = new DataView(arrayBuffer);
+    const writeString = (offset: number, value: string) => {
+      for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+    };
+
+    writeString(0, 'RIFF');
+    view.setUint32(4, 36 + frameCount * blockAlign, true);
+    writeString(8, 'WAVE');
+    writeString(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, channelCount, true);
+    view.setUint32(24, buffer.sampleRate, true);
+    view.setUint32(28, buffer.sampleRate * blockAlign, true);
+    view.setUint16(32, blockAlign, true);
+    view.setUint16(34, 16, true);
+    writeString(36, 'data');
+    view.setUint32(40, frameCount * blockAlign, true);
+
+    let offset = 44;
+    for (let frame = 0; frame < frameCount; frame++) {
+      for (let channel = 0; channel < channelCount; channel++) {
+        const sample = Math.max(-1, Math.min(1, buffer.getChannelData(channel)[frame]));
+        view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+        offset += 2;
+      }
+    }
+    return new Blob([arrayBuffer], { type: 'audio/wav' });
+  };
+
+  const createProcessedAudio = async (file: File) => {
+    const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioContextClass) throw new Error('Your browser does not support audio processing.');
+
+    const context = new AudioContextClass();
+    try {
+      const sourceBuffer = await context.decodeAudioData(await file.arrayBuffer());
+      const outputLength = Math.ceil(sourceBuffer.length / sliders.speed + sourceBuffer.sampleRate * 2);
+      const offline = new OfflineAudioContext(sourceBuffer.numberOfChannels, outputLength, sourceBuffer.sampleRate);
+      const source = offline.createBufferSource();
+      const bassFilter = offline.createBiquadFilter();
+      const dryGain = offline.createGain();
+      const reverbGain = offline.createGain();
+      const delay = offline.createDelay(1);
+      const delayGain = offline.createGain();
+      const feedback = offline.createGain();
+      const convolver = offline.createConvolver();
+      const impulseLength = Math.floor(sourceBuffer.sampleRate * (1.1 + sliders.reverb / 100));
+      const impulse = offline.createBuffer(2, impulseLength, sourceBuffer.sampleRate);
+
+      source.buffer = sourceBuffer;
+      source.playbackRate.value = sliders.speed;
+      bassFilter.type = 'lowshelf';
+      bassFilter.frequency.value = 180;
+      bassFilter.gain.value = sliders.bass * 0.24;
+      dryGain.gain.value = 0.92;
+      reverbGain.gain.value = sliders.reverb / 180;
+      delay.delayTime.value = sliders.echo / 1000;
+      delayGain.gain.value = Math.min(0.5, sliders.echo / 1000);
+      feedback.gain.value = 0.2;
+
+      for (let channel = 0; channel < impulse.numberOfChannels; channel++) {
+        const impulseData = impulse.getChannelData(channel);
+        for (let i = 0; i < impulseLength; i++) {
+          impulseData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / impulseLength, 2.2);
+        }
+      }
+      convolver.buffer = impulse;
+
+      source.connect(bassFilter);
+      bassFilter.connect(dryGain);
+      bassFilter.connect(convolver);
+      bassFilter.connect(delay);
+      delay.connect(delayGain);
+      delayGain.connect(feedback);
+      feedback.connect(delay);
+      dryGain.connect(offline.destination);
+      convolver.connect(reverbGain);
+      reverbGain.connect(offline.destination);
+      delayGain.connect(offline.destination);
+
+      source.start(0);
+      const rendered = await offline.startRendering();
+      return audioBufferToWav(rendered);
+    } finally {
+      await context.close();
     }
   };
 
@@ -40,31 +172,34 @@ export default function HomePage() {
     }, 600);
   };
 
-  const handleGenerate = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const handleGenerate = async (e: React.MouseEvent<HTMLButtonElement>) => {
     addRipple(e);
-    if (!fileName) return;
+    if (!audioFile) return;
     
     setProcessing(true);
     setProgress(0);
     setDone(false);
-  };
+    setRenderError(null);
+    if (processedUrl) URL.revokeObjectURL(processedUrl);
+    setProcessedUrl(null);
 
-  useEffect(() => {
-    if (processing) {
-      const interval = setInterval(() => {
-        setProgress(p => {
-          if (p >= 100) {
-            clearInterval(interval);
-            setProcessing(false);
-            setDone(true);
-            return 100;
-          }
-          return p + 2;
-        });
-      }, 80);
-      return () => clearInterval(interval);
+    const progressTimer = window.setInterval(() => {
+      setProgress(current => Math.min(current + 2, 92));
+    }, 80);
+
+    try {
+      const outputBlob = await createProcessedAudio(audioFile);
+      const outputUrl = URL.createObjectURL(outputBlob);
+      setProcessedUrl(outputUrl);
+      setProgress(100);
+      setDone(true);
+    } catch (error) {
+      setRenderError(error instanceof Error ? error.message : 'Unable to process this audio file.');
+    } finally {
+      window.clearInterval(progressTimer);
+      setProcessing(false);
     }
-  }, [processing]);
+  };
 
   const handleSliderChange = (name: keyof typeof sliders) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setSliders(prev => ({ ...prev, [name]: parseFloat(e.target.value) }));
@@ -93,7 +228,7 @@ export default function HomePage() {
       {/* Navbar */}
       <nav className="relative z-10 w-full h-16 flex items-center justify-between px-6 bg-white/[0.02] backdrop-blur-md border-b border-white/[0.08]">
         <div className="font-poppins font-bold tracking-wider text-xl bg-gradient-to-r from-blue-400 to-pink-500 bg-clip-text text-transparent">
-          GW IMRAN
+           Slowedfy
         </div>
         <button className="p-2 rounded-full hover:bg-white/10 transition-colors" data-testid="btn-menu">
           <Menu className="w-6 h-6 text-white/80" />
@@ -109,11 +244,42 @@ export default function HomePage() {
           {/* Header */}
           <div className="text-center mb-8">
             <h1 className="text-3xl font-poppins font-black bg-gradient-to-r from-blue-400 to-pink-500 bg-clip-text text-transparent mb-2">
-              Slowed + Reverb
+               Slowedfy
             </h1>
             <p className="text-white/60 text-sm tracking-wide">Audio Effect Generator</p>
             <div className="w-16 h-[1px] bg-gradient-to-r from-transparent via-white/20 to-transparent mx-auto mt-6" />
           </div>
+
+           {sourceUrl && audioFile && (
+             <div className="mt-4 rounded-2xl border border-blue-300/15 bg-blue-400/[0.06] p-4" style={{ animation: 'fadeInUp 0.35s ease-out' }}>
+               <div className="flex items-center justify-between gap-3 mb-3">
+                 <div className="min-w-0">
+                   <p className="text-[11px] uppercase tracking-[0.18em] text-blue-200/60">Song preview</p>
+                   <p className="text-sm text-white/80 truncate mt-1">{audioFile.name}</p>
+                 </div>
+                 <button
+                   type="button"
+                   onClick={togglePreview}
+                   className="shrink-0 w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 flex items-center justify-center transition-colors"
+                   aria-label={previewing ? 'Pause song preview' : 'Play song preview'}
+                   data-testid="btn-preview"
+                 >
+                   {previewing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+                 </button>
+               </div>
+               <audio
+                 ref={audioRef}
+                 src={sourceUrl}
+                 controls
+                 preload="metadata"
+                 onPlay={() => setPreviewing(true)}
+                 onPause={() => setPreviewing(false)}
+                 onEnded={() => setPreviewing(false)}
+                 className="w-full h-9 opacity-80"
+                 data-testid="audio-preview"
+               />
+             </div>
+           )}
 
           {/* Upload Zone */}
           <div 
@@ -273,7 +439,14 @@ export default function HomePage() {
             </div>
           )}
 
-          {done && (
+           {renderError && (
+             <div className="mt-6 flex items-start gap-3 rounded-2xl border border-red-400/20 bg-red-400/10 p-4 text-sm text-red-100" role="alert">
+               <AlertCircle className="w-5 h-5 shrink-0 text-red-300" />
+               <span>{renderError}</span>
+             </div>
+           )}
+
+           {done && processedUrl && (
             <div className="mt-6 bg-white/5 border border-white/10 rounded-2xl p-4" style={{ animation: 'fadeInUp 0.4s ease-out' }}>
               <div className="flex justify-center items-end gap-1 h-12 mb-4">
                 {[...Array(20)].map((_, i) => (
@@ -288,12 +461,30 @@ export default function HomePage() {
                   />
                 ))}
               </div>
+               <div className="mb-4">
+                 <p className="text-[11px] uppercase tracking-[0.18em] text-white/40 mb-2">Processed preview</p>
+                 <audio
+                   src={processedUrl}
+                   controls
+                   preload="metadata"
+                   className="w-full h-9 opacity-80"
+                   data-testid="audio-processed-preview"
+                 />
+               </div>
               <button 
+                 type="button"
+                 onClick={() => {
+                   const link = document.createElement('a');
+                   link.href = processedUrl;
+                   const baseName = (audioFile?.name ?? 'slowedfy-track').replace(/\.[^/.]+$/, '');
+                   link.download = `${baseName}-slowedfy.wav`;
+                   link.click();
+                 }}
                 className="w-full py-3 bg-white/10 hover:bg-white/20 text-white rounded-xl text-sm font-medium flex items-center justify-center gap-2 transition-colors border border-white/5"
                 data-testid="btn-download"
               >
                 <Download className="w-4 h-4" />
-                Download Track
+                 Download Song
               </button>
             </div>
           )}
@@ -333,7 +524,7 @@ export default function HomePage() {
           </a>
         </div>
         <p className="text-xs text-white/40 tracking-wider">
-          Developed and maintained by GW IMRAN
+           Slowedfy · Developed and maintained by GW IMRAN
         </p>
       </footer>
     </div>
