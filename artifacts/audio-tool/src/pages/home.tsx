@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Upload, Download, Music, Loader2, Menu, Play, Pause, AlertCircle } from 'lucide-react';
+import { Upload, Download, Music, Loader2, Play, Pause, AlertCircle, Info, X } from 'lucide-react';
 import { SiYoutube, SiInstagram, SiFacebook } from 'react-icons/si';
 
 export default function HomePage() {
+  const [infoOpen, setInfoOpen] = useState(false);
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
@@ -227,13 +228,96 @@ export default function HomePage() {
 
       {/* Navbar */}
       <nav className="relative z-10 w-full h-16 flex items-center justify-between px-6 bg-white/[0.02] backdrop-blur-md border-b border-white/[0.08]">
-        <div className="font-poppins font-bold tracking-wider text-xl bg-gradient-to-r from-blue-400 to-pink-500 bg-clip-text text-transparent">
-           Slowedfy
+        <div className="flex items-center gap-3">
+          <img
+            src="/slowedfy-logo.png"
+            alt="Slowedfy logo"
+            className="w-9 h-9 rounded-xl object-cover border border-white/15 shadow-[0_0_18px_rgba(56,189,248,0.2)]"
+          />
+          <div className="font-poppins font-bold tracking-wider text-xl bg-gradient-to-r from-blue-400 to-pink-500 bg-clip-text text-transparent">
+            Slowedfy
+          </div>
         </div>
-        <button className="p-2 rounded-full hover:bg-white/10 transition-colors" data-testid="btn-menu">
-          <Menu className="w-6 h-6 text-white/80" />
+        <button
+          type="button"
+          onClick={() => setInfoOpen(true)}
+          className="p-2 rounded-full hover:bg-white/10 transition-colors text-white/80"
+          aria-label="Open Slowedfy information"
+          data-testid="btn-info"
+        >
+          <Info className="w-5 h-5" />
         </button>
       </nav>
+
+      {infoOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="slowedfy-info-title"
+          onClick={() => setInfoOpen(false)}
+        >
+          <div
+            className="relative w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-[30px] border border-white/15 bg-[#071227]/90 p-6 sm:p-8 shadow-[0_0_70px_rgba(59,130,246,0.22)]"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setInfoOpen(false)}
+              className="absolute top-4 right-4 rounded-full p-2 text-white/60 hover:bg-white/10 hover:text-white transition-colors"
+              aria-label="Close information"
+              data-testid="btn-close-info"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-center gap-3 pr-8 mb-6">
+              <img
+                src="/slowedfy-logo.png"
+                alt="Slowedfy logo"
+                className="w-14 h-14 rounded-2xl object-cover border border-white/15"
+              />
+              <div>
+                <p className="text-xs uppercase tracking-[0.2em] text-blue-200/60">About the experience</p>
+                <h2 id="slowedfy-info-title" className="mt-1 text-2xl font-poppins font-bold bg-gradient-to-r from-blue-300 to-pink-400 bg-clip-text text-transparent">
+                  Slowedfy
+                </h2>
+              </div>
+            </div>
+
+            <div className="space-y-6 text-sm leading-7 text-white/70">
+              <div>
+                <p className="text-base text-white/90">🎧 Slowedfy</p>
+                <p className="mt-2">Turn your favorite songs into a beautiful Slowed + Reverb experience.</p>
+                <p className="mt-2">Slowedfy is a simple and creative music tool designed to help you transform songs into a Slowed &amp; Reverb version with an atmospheric, dreamy, and relaxing sound.</p>
+              </div>
+
+              <div>
+                <h3 className="font-semibold text-white/90">✨ What You Can Do</h3>
+                <ul className="mt-2 space-y-1">
+                  <li>🎵 Create Slowed &amp; Reverb songs</li>
+                  <li>🐢 Adjust the playback speed</li>
+                  <li>🌌 Add a smooth reverb effect</li>
+                  <li>🎧 Create your own unique listening experience</li>
+                  <li>⚡ Simple, fast, and easy-to-use interface</li>
+                </ul>
+              </div>
+
+              <div>
+                <h3 className="font-semibold text-white/90">💫 Why Slowedfy?</h3>
+                <p className="mt-2">Whether you love chill vibes, nostalgic sounds, late-night music, or dreamy reverb effects, Slowedfy makes it easy to give your music a completely different feel.</p>
+              </div>
+
+              <p className="text-center text-blue-100/80">Upload • Customize • Create • Enjoy</p>
+
+              <div className="border-t border-white/10 pt-5 text-center">
+                <p className="text-base text-white/90">🪩 Slowedfy</p>
+                <p className="mt-1 text-white/60">Your Music. Your Vibe. Your Speed.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col items-center justify-center p-4 relative z-10">
@@ -523,9 +607,15 @@ export default function HomePage() {
             <SiFacebook className="w-5 h-5" />
           </a>
         </div>
-        <p className="text-xs text-white/40 tracking-wider">
-           Slowedfy · Developed and maintained by GW IMRAN
-        </p>
+        <div className="flex items-center gap-2 text-xs text-white/40 tracking-wider">
+          <img
+            src="/slowedfy-logo.png"
+            alt=""
+            aria-hidden="true"
+            className="w-7 h-7 rounded-lg object-cover border border-white/10"
+          />
+          <p>Slowedfy · Developed and maintained by GW IMRAN</p>
+        </div>
       </footer>
     </div>
   );
